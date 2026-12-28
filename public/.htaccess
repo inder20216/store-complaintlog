@@ -1,0 +1,9 @@
+RewriteEngine On
+RewriteBase /store/
+
+# Skip real files and directories
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+
+# Route everything else to index.html (React SPA)
+RewriteRule ^ index.html [QSA,L]
