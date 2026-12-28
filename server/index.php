@@ -57,11 +57,10 @@ switch ($action) {
         mysqli_query($db, "UPDATE vmm_sp_otp SET used=1 WHERE email='" . e($db, $spEmail) . "' AND used=0");
 
         // Generate & store OTP
-        $spCode    = str_pad(random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
-        $spHash    = hash('sha256', $spCode . $spEmail);
-        $spExpires = date('Y-m-d H:i:s', time() + 600); // 10 minutes
+        $spCode = str_pad(random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+        $spHash = hash('sha256', $spCode . $spEmail);
         mysqli_query($db, "INSERT INTO vmm_sp_otp (email, otp_hash, expires_at) VALUES ('"
-            . e($db, $spEmail) . "','$spHash','$spExpires')");
+            . e($db, $spEmail) . "','$spHash', DATE_ADD(NOW(), INTERVAL 10 MINUTE))");
 
         // Get Graph token
         $spTokCh = curl_init("https://login.microsoftonline.com/" . GRAPH_TENANT_ID . "/oauth2/v2.0/token");
@@ -80,17 +79,39 @@ switch ($action) {
         if (!$spTok) fail('Could not send OTP — authentication error');
 
         // Send email
-        $spHtml = "<div style='font-family:Segoe UI,sans-serif;max-width:480px'>"
-            . "<div style='background:#0f2444;padding:24px;border-radius:12px 12px 0 0'>"
-            . "<p style='color:#fff;font-size:18px;font-weight:700;margin:0'>Store Complaint Portal</p>"
-            . "<p style='color:rgba(255,255,255,0.6);font-size:12px;margin:4px 0 0'>Open Mind Group</p>"
-            . "</div>"
-            . "<div style='padding:28px;border:1px solid #e5e7eb;border-top:0;border-radius:0 0 12px 12px'>"
-            . "<p style='color:#374151;margin:0 0 16px'>Your one-time login code is:</p>"
-            . "<div style='font-size:40px;font-weight:800;letter-spacing:10px;color:#0f2444;text-align:center;"
-            . "padding:20px;background:#f8fafc;border-radius:8px'>$spCode</div>"
-            . "<p style='color:#6b7280;font-size:13px;margin:16px 0 0'>Expires in <strong>10 minutes</strong>. Do not share.</p>"
-            . "</div></div>";
+        $spHtml = "
+<body style='margin:0;padding:0;background:#f1f5f9;font-family:Segoe UI,Arial,sans-serif'>
+<table width='100%' cellpadding='0' cellspacing='0' style='background:#f1f5f9;padding:40px 0'>
+  <tr><td align='center'>
+    <table width='520' cellpadding='0' cellspacing='0' style='max-width:520px;width:100%'>
+      <tr><td style='background:linear-gradient(135deg,#0f2444 0%,#1a4a7a 100%);border-radius:12px 12px 0 0;padding:32px 40px;text-align:center'>
+        <p style='margin:0;color:#ffffff;font-size:20px;font-weight:700;letter-spacing:0.5px'>Store Complaint Portal</p>
+        <p style='margin:6px 0 0;color:rgba(255,255,255,0.65);font-size:13px'>Vishal Mega Mart &nbsp;·&nbsp; Open Mind Group</p>
+      </td></tr>
+      <tr><td style='background:#ffffff;padding:40px;border:1px solid #e2e8f0;border-top:0'>
+        <p style='margin:0 0 8px;color:#374151;font-size:15px;text-align:center'>Hello,</p>
+        <p style='margin:0 0 32px;color:#6b7280;font-size:14px;text-align:center;line-height:1.6'>
+          Use the code below to sign in to the Store Complaint Portal.<br>This code is valid for <strong style='color:#0f2444'>10 minutes</strong>.
+        </p>
+        <table width='100%' cellpadding='0' cellspacing='0'>
+          <tr><td align='center' style='padding:0 0 32px'>
+            <table cellpadding='0' cellspacing='0'>
+              <tr><td style='background:#f8fafc;border:2px solid #e2e8f0;border-radius:12px;padding:20px 48px;text-align:center'>
+                <p style='margin:0;font-size:48px;font-weight:800;letter-spacing:16px;color:#0f2444;font-family:Courier New,monospace'>$spCode</p>
+              </td></tr>
+            </table>
+          </td></tr>
+        </table>
+        <p style='margin:0 0 8px;color:#9ca3af;font-size:12px;text-align:center'>Do not share this code with anyone.</p>
+        <p style='margin:0;color:#9ca3af;font-size:12px;text-align:center'>If you did not request this, you can safely ignore this email.</p>
+      </td></tr>
+      <tr><td style='background:#f8fafc;border:1px solid #e2e8f0;border-top:0;border-radius:0 0 12px 12px;padding:20px 40px;text-align:center'>
+        <p style='margin:0;color:#9ca3af;font-size:11px'>© " . date('Y') . " Open Mind Group &nbsp;·&nbsp; Store Complaint Portal</p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>";
 
         $spPayload = json_encode(['message' => [
             'subject'      => "Your Store Portal OTP: $spCode",
