@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { sp, isDomainAllowed } from '../api/sp';
+import vmmLogo from '../assets/vmm-logo.png';
 
 const RESEND_COOLDOWN = 60;
 
@@ -244,7 +245,7 @@ export default function Login({ onLogin }) {
         <div className="login-card" style={S.card}>
           {/* Header */}
           <div className="header-pad" style={S.header}>
-            <img src={`${import.meta.env.BASE_URL}vmm-logo.png`} alt="Vishal Mega Mart" style={S.clientLogo} />
+            <img src={vmmLogo} alt="Vishal Mega Mart" style={S.clientLogo} />
           </div>
 
           {step === 'email' ? (
