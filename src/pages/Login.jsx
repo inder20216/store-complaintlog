@@ -244,7 +244,7 @@ export default function Login({ onLogin }) {
         <div className="login-card" style={S.card}>
           {/* Header */}
           <div className="header-pad" style={S.header}>
-            <img src="/vmm-logo.png" alt="Vishal Mega Mart" style={S.clientLogo} />
+            <img src={`${import.meta.env.BASE_URL}vmm-logo.png`} alt="Vishal Mega Mart" style={S.clientLogo} />
           </div>
 
           {step === 'email' ? (
