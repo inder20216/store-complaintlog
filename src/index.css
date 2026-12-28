@@ -1,0 +1,21 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { font-family: 'Segoe UI', system-ui, sans-serif; }
+input:focus, textarea:focus { border-color: #0F766E !important; box-shadow: 0 0 0 3px rgba(15,118,110,0.14) !important; outline: none; }
+input::placeholder, textarea::placeholder { color: #9CA3AF; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.sp-btn:hover:not(:disabled) { background: #0B5E59 !important; }
+.sp-btn-active { background: #eff6ff; border-color: #0F766E !important; color: #0F5F59 !important; }
+
+/* Mobile: full-screen card */
+@media (max-width: 480px) {
+  .login-page  { align-items: flex-start !important; padding: 0 !important; }
+  .login-card  { max-width: 100% !important; border-radius: 0 !important; min-height: 100dvh; }
+  .otp-row     { gap: 7px !important; }
+  .otp-box     { width: 44px !important; height: 52px !important; font-size: 20px !important; border-radius: 8px !important; }
+  .form-pad    { padding: 24px 20px !important; }
+  .header-pad  { padding: 20px !important; }
+  .help-modal  { margin: 12px !important; width: calc(100% - 24px) !important; max-height: 92dvh !important; }
+  .modal-form  { padding: 16px 20px 24px !important; }
+  .modal-head  { padding: 20px 20px 14px !important; }
+  .field-row   { flex-direction: column !important; }
+}
