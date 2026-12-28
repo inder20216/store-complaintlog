@@ -150,7 +150,7 @@ switch ($action) {
 
         // Look up store from email prefix (e.g. hv06.sm@vishalretail.co.in → HV06)
         $spPrefix = strtoupper(explode('.', explode('@', $spEmail)[0])[0]);
-        $spStore  = row($db, "SELECT id, code, name, region, city, address FROM vmm_stores
+        $spStore  = row($db, "SELECT id, code, name, city, address, regionid FROM vmm_stores
             WHERE (UPPER(code)='$spPrefix' OR UPPER(code) LIKE '$spPrefix.%')
             AND is_deleted='No' AND status='1' LIMIT 1");
 
@@ -169,8 +169,7 @@ switch ($action) {
         $hrFmEmail = null;
         if ($hrEmail && strpos($hrEmail, '@') !== false) {
             $hrPrefix = strtoupper(explode('.', explode('@', $hrEmail)[0])[0]);
-            $hrStore  = row($db, "SELECT s.fmemail FROM vmm_stores s
-                WHERE UPPER(s.code)='" . e($db, $hrPrefix) . "' AND s.is_deleted='No' LIMIT 1");
+            $hrStore  = row($db, "SELECT e.email as fmemail FROM vmm_stores s LEFT JOIN vmm_employees e ON e.id=s.fmid WHERE UPPER(s.code)='" . e($db, $hrPrefix) . "' AND s.is_deleted='No' LIMIT 1");
             $hrFmEmail = $hrStore['fmemail'] ?? null;
         }
 
