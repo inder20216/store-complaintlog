@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(200); exit; }
 require_once __DIR__ . '/../common/constraints/dbconfig.php';
 $db = mysqli_connect(constant('dbhost'), constant('dbusername'), constant('dbpassword'), constant('dbname'));
 if (!$db) { http_response_code(500); echo json_encode(['success' => false, 'error' => 'Service unavailable']); exit; }
-mysqli_select_db($db, 'vmmdb');
+mysqli_select_db($db, 'demo_vmm');
 mysqli_set_charset($db, 'utf8mb4');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -42,17 +42,6 @@ $path   = trim(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), '/');
 $parts  = explode('/', $path);
 $action = end($parts);
 $body   = json_decode(file_get_contents('php://input'), true) ?? [];
-
-// ── Ensure OTP table ──────────────────────────────────────────────────────────
-mysqli_query($db, "CREATE TABLE IF NOT EXISTS `vmm_sp_otp` (
-    id         INT AUTO_INCREMENT PRIMARY KEY,
-    email      VARCHAR(255) NOT NULL,
-    otp_hash   VARCHAR(64)  NOT NULL,
-    expires_at DATETIME     NOT NULL,
-    used       TINYINT(1)   DEFAULT 0,
-    created    DATETIME     DEFAULT NOW(),
-    INDEX idx_sp_otp_email (email)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
 switch ($action) {
 
