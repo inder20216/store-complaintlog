@@ -223,6 +223,65 @@ switch ($action) {
         if ($hrCode >= 300) fail('Could not send message');
         ok(['sent' => true, 'fm_copied' => !!$hrFmEmail]);
 
+    // ── Get all stores ────────────────────────────────────────────────────────
+    case 'sp-get-stores':
+        $stores = [];
+        $r = mysqli_query($db, "SELECT id, code, name, city, address, regionid
+            FROM vmmdb.vmm_stores
+            WHERE is_deleted='No' AND status='1'
+            ORDER BY code ASC LIMIT 1000");
+        if ($r) {
+            while ($row = mysqli_fetch_assoc($r)) $stores[] = $row;
+            mysqli_free_result($r);
+        }
+        // fallback to demo_vmm if vmmdb not accessible or empty
+        if (empty($stores)) {
+            $r2 = mysqli_query($db, "SELECT id, code, name, city, address, regionid
+                FROM vmm_stores
+                WHERE is_deleted='No' AND status='1'
+                ORDER BY code ASC LIMIT 1000");
+            if ($r2) {
+                while ($row = mysqli_fetch_assoc($r2)) $stores[] = $row;
+                mysqli_free_result($r2);
+            }
+        }
+        ok(['stores' => $stores]);
+
+    // ── Dashboard stats ───────────────────────────────────────────────────────
+    case 'sp-get-dashboard':
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('POST required');
+        $dStoreId = (int)($body['store_id'] ?? 0);
+        if (!$dStoreId) fail('store_id required');
+
+        // Check table exists; if not, return zeroes
+        $dTableCheck = row($db, "SHOW TABLES LIKE 'vmm_sp_complaints'");
+        if (!$dTableCheck) {
+            ok(['open' => 0, 'in_progress' => 0, 'closed' => 0, 'total' => 0, 'recent' => []]);
+        }
+
+        $dCounts = row($db, "SELECT
+            SUM(CASE WHEN status='open'        THEN 1 ELSE 0 END) AS open_cnt,
+            SUM(CASE WHEN status='in_progress' THEN 1 ELSE 0 END) AS ip_cnt,
+            SUM(CASE WHEN status='closed'      THEN 1 ELSE 0 END) AS cl_cnt,
+            COUNT(*) AS total
+            FROM vmm_sp_complaints
+            WHERE store_id=$dStoreId AND is_deleted=0");
+
+        $dRecent = [];
+        $dR = mysqli_query($db, "SELECT id, complaint_no, category, subject, status, created
+            FROM vmm_sp_complaints
+            WHERE store_id=$dStoreId AND is_deleted=0
+            ORDER BY id DESC LIMIT 5");
+        if ($dR) { while ($row = mysqli_fetch_assoc($dR)) $dRecent[] = $row; mysqli_free_result($dR); }
+
+        ok([
+            'open'        => (int)($dCounts['open_cnt'] ?? 0),
+            'in_progress' => (int)($dCounts['ip_cnt']   ?? 0),
+            'closed'      => (int)($dCounts['cl_cnt']   ?? 0),
+            'total'       => (int)($dCounts['total']    ?? 0),
+            'recent'      => $dRecent,
+        ]);
+
     default:
         fail('Unknown action', 404);
 }

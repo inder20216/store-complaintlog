@@ -143,19 +143,57 @@ function HelpModal({ prefillEmail, onClose }) {
 
 // ── Main Login ────────────────────────────────────────────────────────────────
 export default function Login({ onLogin }) {
-  const [step,     setStep]     = useState('email');
-  const [email,    setEmail]    = useState('');
-  const [otp,      setOtp]      = useState(['', '', '', '', '', '']);
-  const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState('');
-  const [cooldown, setCooldown] = useState(0);
-  const [showHelp, setShowHelp] = useState(false);
-  const [darkBg,   setDarkBg]   = useState(true);
-  const otpRefs  = Array.from({ length: 6 }, () => useRef(null));
+  const [mode,       setMode]       = useState('password'); // 'password' | 'otp'
+  // Password tab
+  const [pwEmail,    setPwEmail]    = useState('');
+  const [password,   setPassword]   = useState('');
+  const [showPw,     setShowPw]     = useState(false);
+  // OTP tab
+  const [step,       setStep]       = useState('email');
+  const [otpEmail,   setOtpEmail]   = useState('');
+  const [otp,        setOtp]        = useState(['', '', '', '', '', '']);
+  const [cooldown,   setCooldown]   = useState(0);
+  const [pwSentInfo, setPwSentInfo] = useState('');
+  // Common
+  const [loading,    setLoading]    = useState(false);
+  const [error,      setError]      = useState('');
+  const [showHelp,   setShowHelp]   = useState(false);
+  const [darkBg,     setDarkBg]     = useState(true);
+
+  const otpRefs = [useRef(null), useRef(null), useRef(null), useRef(null), useRef(null), useRef(null)];
   const timerRef = useRef(null);
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
+  function switchMode(m) {
+    setMode(m);
+    setError('');
+    setPwSentInfo('');
+    setStep('email');
+    setOtp(['', '', '', '', '', '']);
+    if (m === 'otp' && pwEmail && !otpEmail) setOtpEmail(pwEmail);
+    if (m === 'password' && otpEmail && !pwEmail) setPwEmail(otpEmail);
+  }
+
+  // ── Password login ──────────────────────────────────────────────────────────
+  async function handlePasswordLogin(e) {
+    e.preventDefault();
+    setError('');
+    const trimmed = pwEmail.trim().toLowerCase();
+    if (!trimmed || !password) return setError('Please enter your email and password.');
+    if (!isDomainAllowed(trimmed)) return setError('Only @openmind.in and @vishalretail.co.in emails are allowed.');
+    setLoading(true);
+    try {
+      const data = await sp.loginWithPassword(trimmed, password);
+      onLogin({ email: trimmed, store: data.store, token: data.token });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ── OTP flow ────────────────────────────────────────────────────────────────
   function startCooldown() {
     setCooldown(RESEND_COOLDOWN);
     timerRef.current = setInterval(() => {
@@ -166,7 +204,7 @@ export default function Login({ onLogin }) {
   async function handleSendOtp(e) {
     e.preventDefault();
     setError('');
-    const trimmed = email.trim().toLowerCase();
+    const trimmed = otpEmail.trim().toLowerCase();
     if (!trimmed) return setError('Please enter your work email address.');
     if (!isDomainAllowed(trimmed)) return setError('Only @openmind.in and @vishalretail.co.in emails are allowed.');
     setLoading(true);
@@ -187,7 +225,7 @@ export default function Login({ onLogin }) {
     setError(''); setOtp(['', '', '', '', '', '']);
     setLoading(true);
     try {
-      await sp.sendOtp(email.trim().toLowerCase());
+      await sp.sendOtp(otpEmail.trim().toLowerCase());
       startCooldown();
       setTimeout(() => otpRefs[0].current?.focus(), 100);
     } catch (err) {
@@ -223,8 +261,15 @@ export default function Login({ onLogin }) {
     if (code.length < 6) return setError('Please enter the complete 6-digit code.');
     setError(''); setLoading(true);
     try {
-      const data = await sp.verifyOtp(email.trim().toLowerCase(), code);
-      onLogin({ email: email.trim().toLowerCase(), store: data.store, token: data.token });
+      const data = await sp.verifyOtp(otpEmail.trim().toLowerCase(), code);
+      if (data.password_sent) {
+        setPwSentInfo('Your login password has been emailed to you. Use it next time to skip OTP.');
+        setTimeout(() => {
+          onLogin({ email: otpEmail.trim().toLowerCase(), store: data.store, token: data.token });
+        }, 2800);
+      } else {
+        onLogin({ email: otpEmail.trim().toLowerCase(), store: data.store, token: data.token });
+      }
     } catch (err) {
       setError(err.message);
       setOtp(['', '', '', '', '', '']);
@@ -234,79 +279,155 @@ export default function Login({ onLogin }) {
     }
   }
 
+  const currentEmail = mode === 'password' ? pwEmail : otpEmail;
+
   return (
     <>
       <div className="login-page" style={{ ...S.page, background: darkBg ? 'linear-gradient(135deg, #0d1b2a 0%, #1b2f4a 55%, #1e3d58 100%)' : '#eef2f8' }}>
         <BgDecor dark={darkBg} />
-        {/* Theme toggle */}
         <button onClick={() => setDarkBg(d => !d)} style={{ ...S.themeToggle, background: darkBg ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)', color: darkBg ? '#fff' : '#374151' }} title="Toggle background">
           {darkBg ? '☀️' : '🌙'}
         </button>
+
         <div className="login-card" style={S.card}>
           {/* Header */}
           <div className="header-pad" style={S.header}>
             <img src={vmmLogo} alt="Vishal Mega Mart" style={S.clientLogo} />
           </div>
 
-          {step === 'email' ? (
-            <form onSubmit={handleSendOtp} className="form-pad" style={S.form}>
-              <div style={S.stepTitle}>Sign in to your portal</div>
-              <div style={S.stepSub}>Enter your work email to receive a one-time code</div>
+          {/* Mode switcher */}
+          <div style={S.modeSwitcher}>
+            <button type="button" onClick={() => switchMode('password')}
+              style={{ ...S.modeBtn, ...(mode === 'password' ? S.modeBtnActive : {}) }}>
+              🔑 Password
+            </button>
+            <button type="button" onClick={() => switchMode('otp')}
+              style={{ ...S.modeBtn, ...(mode === 'otp' ? S.modeBtnActive : {}) }}>
+              📱 OTP
+            </button>
+          </div>
 
-              <label style={S.label}>Your Work Email</label>
+          {mode === 'password' ? (
+            /* ── Password login ── */
+            <form onSubmit={handlePasswordLogin} className="form-pad" style={S.form}>
+              <div style={S.stepTitle}>Sign in with password</div>
+              <div style={S.stepSub}>Enter your work email and portal password</div>
+
+              <label style={S.label}>Work Email</label>
               <input
-                type="email" value={email}
-                onChange={e => setEmail(e.target.value)}
+                type="email" value={pwEmail}
+                onChange={e => setPwEmail(e.target.value)}
                 placeholder="yourname@vishalretail.co.in"
                 style={S.input} autoFocus disabled={loading}
               />
 
-              {error && <div style={S.error}>{error}</div>}
+              <label style={S.label}>Password</label>
+              <div style={S.pwWrap}>
+                <input
+                  type={showPw ? 'text' : 'password'} value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  style={{ ...S.input, marginBottom: 0, paddingRight: '44px' }}
+                  disabled={loading}
+                />
+                <button type="button" onClick={() => setShowPw(v => !v)} style={S.pwToggle} tabIndex={-1}>
+                  {showPw ? '🙈' : '👁'}
+                </button>
+              </div>
 
-              <button type="submit" style={S.btn} disabled={loading}>
-                {loading ? 'Sending code…' : 'Send OTP →'}
+              {error && <div style={{ ...S.error, marginTop: '12px' }}>{error}</div>}
+
+              <button type="submit" style={{ ...S.btn, marginTop: '20px' }} disabled={loading}>
+                {loading ? 'Signing in…' : 'Sign In →'}
               </button>
+
+              <div style={S.switchHint}>
+                New user or forgot password?{' '}
+                <button type="button" onClick={() => switchMode('otp')} style={S.switchLink}>
+                  Use OTP to get a password →
+                </button>
+              </div>
             </form>
           ) : (
-            <form onSubmit={handleVerify} className="form-pad" style={S.form}>
-              <div style={S.stepTitle}>Enter verification code</div>
-              <div style={S.stepSub}>
-                We sent a 6-digit code to <strong>{email}</strong>
+            /* ── OTP flow ── */
+            step === 'email' ? (
+              <form onSubmit={handleSendOtp} className="form-pad" style={S.form}>
+                <div style={S.stepTitle}>Sign in with OTP</div>
+                <div style={S.stepSub}>
+                  Enter your work email to receive a one-time code.{' '}
+                  <strong>A login password will also be emailed to you.</strong>
+                </div>
+
+                <label style={S.label}>Work Email</label>
+                <input
+                  type="email" value={otpEmail}
+                  onChange={e => setOtpEmail(e.target.value)}
+                  placeholder="yourname@vishalretail.co.in"
+                  style={S.input} autoFocus disabled={loading}
+                />
+
+                {error && <div style={S.error}>{error}</div>}
+
+                <button type="submit" style={S.btn} disabled={loading}>
+                  {loading ? 'Sending code…' : 'Send OTP →'}
+                </button>
+
+                <div style={S.switchHint}>
+                  Already have a password?{' '}
+                  <button type="button" onClick={() => switchMode('password')} style={S.switchLink}>
+                    Sign in with password →
+                  </button>
+                </div>
+              </form>
+            ) : pwSentInfo ? (
+              /* ── Password sent success screen ── */
+              <div style={S.pwSentBox}>
+                <div style={S.pwSentIcon}>✓</div>
+                <div style={S.pwSentTitle}>Logged in!</div>
+                <div style={S.pwSentText}>{pwSentInfo}</div>
+                <div style={S.pwSentSub}>Taking you to your dashboard…</div>
               </div>
-              <button type="button"
-                onClick={() => { setStep('email'); setError(''); setOtp(['','','','','','']); }}
-                style={S.changeEmail}>
-                ← Change email
-              </button>
+            ) : (
+              <form onSubmit={handleVerify} className="form-pad" style={S.form}>
+                <div style={S.stepTitle}>Enter verification code</div>
+                <div style={S.stepSub}>
+                  We sent a 6-digit code to <strong>{otpEmail}</strong>
+                </div>
+                <button type="button"
+                  onClick={() => { setStep('email'); setError(''); setOtp(['','','','','','']); }}
+                  style={S.changeEmail}>
+                  ← Change email
+                </button>
 
-              <div className="otp-row" style={S.otpRow} onPaste={handleOtpPaste}>
-                {otp.map((d, i) => (
-                  <input key={i} ref={otpRefs[i]}
-                    className="otp-box"
-                    type="text" inputMode="numeric" maxLength={1}
-                    value={d}
-                    onChange={e => handleOtpChange(i, e.target.value)}
-                    onKeyDown={e => handleOtpKeyDown(i, e)}
-                    style={{ ...S.otpBox, ...(d ? S.otpBoxFilled : {}) }}
-                    disabled={loading}
-                  />
-                ))}
-              </div>
+                <div className="otp-row" style={S.otpRow} onPaste={handleOtpPaste}>
+                  {otp.map((d, i) => (
+                    <input key={i} ref={otpRefs[i]}
+                      className="otp-box"
+                      type="text" inputMode="numeric" maxLength={1}
+                      value={d}
+                      onChange={e => handleOtpChange(i, e.target.value)}
+                      onKeyDown={e => handleOtpKeyDown(i, e)}
+                      style={{ ...S.otpBox, ...(d ? S.otpBoxFilled : {}) }}
+                      disabled={loading}
+                    />
+                  ))}
+                </div>
 
-              {error && <div style={S.error}>{error}</div>}
+                {error && <div style={S.error}>{error}</div>}
 
-              <button type="submit" style={S.btn} disabled={loading || otp.join('').length < 6}>
-                {loading ? 'Verifying…' : 'Verify & Continue →'}
-              </button>
+                <button type="submit" style={S.btn} disabled={loading || otp.join('').length < 6}>
+                  {loading ? 'Verifying…' : 'Verify & Continue →'}
+                </button>
 
-              <div style={S.resendRow}>
-                <span style={S.resendLabel}>Didn't receive the code?</span>
-                {cooldown > 0
-                  ? <span style={S.resendCooldown}>Resend in {cooldown}s</span>
-                  : <button type="button" onClick={handleResend} style={S.resendBtn} disabled={loading}>Resend OTP</button>
-                }
-              </div>
-            </form>
+                <div style={S.resendRow}>
+                  <span style={S.resendLabel}>Didn't receive the code?</span>
+                  {cooldown > 0
+                    ? <span style={S.resendCooldown}>Resend in {cooldown}s</span>
+                    : <button type="button" onClick={handleResend} style={S.resendBtn} disabled={loading}>Resend OTP</button>
+                  }
+                </div>
+              </form>
+            )
           )}
 
           <div style={S.footer}>
@@ -324,7 +445,7 @@ export default function Login({ onLogin }) {
         </div>
       </div>
 
-      {showHelp && <HelpModal prefillEmail={email} onClose={() => setShowHelp(false)} />}
+      {showHelp && <HelpModal prefillEmail={currentEmail} onClose={() => setShowHelp(false)} />}
     </>
   );
 }
@@ -360,14 +481,33 @@ const S = {
     maxHeight: '56px', maxWidth: '240px', objectFit: 'contain',
     filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.3))',
   },
-  form: { padding: '32px', display: 'flex', flexDirection: 'column' },
-  stepTitle: { fontSize: '20px', fontWeight: '700', color: '#111827', marginBottom: '6px' },
-  stepSub:   { fontSize: '14px', color: '#4B5563', marginBottom: '24px', lineHeight: '1.6' },
+  modeSwitcher: {
+    display: 'flex', background: '#f8fafc', borderBottom: '1px solid #e2e8f0',
+  },
+  modeBtn: {
+    flex: 1, padding: '14px 8px', border: 'none', background: 'transparent',
+    fontSize: '14px', fontWeight: '600', cursor: 'pointer',
+    color: '#64748b', letterSpacing: '0.3px',
+    borderBottom: '3px solid transparent',
+    transition: 'all 0.15s',
+  },
+  modeBtnActive: {
+    color: '#0F766E', borderBottomColor: '#0F766E', background: '#fff',
+  },
+  form: { padding: '28px 32px 24px', display: 'flex', flexDirection: 'column' },
+  stepTitle: { fontSize: '18px', fontWeight: '700', color: '#111827', marginBottom: '6px' },
+  stepSub:   { fontSize: '13px', color: '#4B5563', marginBottom: '22px', lineHeight: '1.6' },
   label: { fontSize: '13px', fontWeight: '600', color: '#374151', letterSpacing: '0.4px', marginBottom: '8px', display: 'block' },
   input: {
     width: '100%', padding: '13px 14px', fontSize: '15px',
     border: '1.5px solid #D9DEE3', borderRadius: '8px', outline: 'none',
     boxSizing: 'border-box', color: '#111827', marginBottom: '20px',
+  },
+  pwWrap: { position: 'relative', marginBottom: '0' },
+  pwToggle: {
+    position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
+    background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', padding: '0',
+    color: '#94a3b8', lineHeight: 1,
   },
   error: {
     background: '#fef2f2', border: '1px solid #fca5a5', color: '#dc2626',
@@ -380,6 +520,8 @@ const S = {
     fontSize: '15px', fontWeight: '600', cursor: 'pointer', letterSpacing: '0.3px',
     transition: 'background 0.2s',
   },
+  switchHint: { fontSize: '13px', color: '#64748b', marginTop: '16px', textAlign: 'center' },
+  switchLink: { background: 'none', border: 'none', color: '#0F766E', fontSize: '13px', cursor: 'pointer', padding: '0', fontWeight: '600' },
   changeEmail: { background: 'none', border: 'none', color: '#0F766E', fontSize: '13px', cursor: 'pointer', padding: '0', marginBottom: '24px', textAlign: 'left', fontWeight: '500' },
   otpRow:      { display: 'flex', gap: '10px', justifyContent: 'center', marginBottom: '20px' },
   otpBox: {
@@ -393,6 +535,11 @@ const S = {
   resendLabel:  { fontSize: '13px', color: '#4B5563' },
   resendCooldown: { fontSize: '13px', fontWeight: '600', color: '#F59E0B' },
   resendBtn:    { background: 'none', border: 'none', color: '#F59E0B', fontSize: '13px', fontWeight: '700', cursor: 'pointer', padding: '0' },
+  pwSentBox:    { padding: '40px 32px', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' },
+  pwSentIcon:   { width: '64px', height: '64px', borderRadius: '50%', background: '#dcfce7', color: '#16a34a', fontSize: '28px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px' },
+  pwSentTitle:  { fontSize: '20px', fontWeight: '700', color: '#0f2444', marginBottom: '8px' },
+  pwSentText:   { fontSize: '14px', color: '#374151', lineHeight: '1.6', marginBottom: '10px', maxWidth: '300px' },
+  pwSentSub:    { fontSize: '13px', color: '#6B7280' },
   footer: { padding: '14px 32px 8px', borderTop: '1px solid #f1f5f9', fontSize: '12px', color: '#94a3b8', textAlign: 'center' },
   helpLink: { background: 'none', border: 'none', color: '#0F766E', fontSize: '12px', fontWeight: '600', cursor: 'pointer', padding: '0', textDecoration: 'underline' },
   poweredBy: { marginTop: '28px', marginBottom: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' },
